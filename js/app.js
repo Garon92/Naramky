@@ -9,7 +9,12 @@ const app = document.getElementById('app');
 let designer = null;
 
 function setActive(route) {
-  for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.route === route);
+  for (const a of document.querySelectorAll('.tabs a')) {
+    const active = a.dataset.route === route;
+    a.classList.toggle('on', active);
+    if (active) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
 }
 
 function leaveDesigner() {
@@ -53,7 +58,10 @@ function route() {
     return;
   }
   setActive('design');
-  if (!designer) designer = new Designer(app);
+  if (!designer) {
+    designer = new Designer(app);
+    window.scrollTo({ top: 0 });
+  }
   window.naramky = { store, designer };
 }
 

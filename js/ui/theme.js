@@ -3,7 +3,7 @@
 import { icon, safeStorage, toast } from './util.js';
 
 const KEY = 'naramky:theme';
-const META = { light: '#f3eee6', dark: '#16121a' };
+const META = { light: '#f8f6f7', dark: '#19171c' };
 const MODES = { system: { icon: 'auto', label: 'podle systému' }, light: { icon: 'sun', label: 'světlý' }, dark: { icon: 'moon', label: 'tmavý' } };
 const ORDER = Object.keys(MODES);
 const root = document.documentElement;

@@ -165,10 +165,10 @@ export class Composer {
       action('left', 'Posunout doleva', () => this._move(one, one - 1), one === 0),
       action('right', 'Posunout doprava', () => this._move(one, one + 1), one === this.ids.length - 1),
       action('copy', 'Zdvojit', () => this._copy(one), this.ids.length >= MAX_FIGURES),
-      action('x', 'Odebrat', () => this._remove(one))) : null;
+      action('trash', 'Odebrat', () => this._remove(one))) : null;
     const { overflow } = placeFigures(part.params);
     fill(this.bar,
-      el('div', { class: 'section-title' }, el('h2', {}, 'Na náramku'), actions),
+      el('div', { class: 'section-title' }, el('h2', {}, 'Motivy', el('span', { class: 'count' }, this.ids.length)), actions),
       row,
       !this.ids.length ? el('p', { class: 'hint' }, 'Zatím je tu prázdný pás. Vyber první motiv v záložce Tvary, nebo si ho nakresli.') : null,
       overflow ? el('p', { class: 'layout-note warn' }, `Nevejdou se, chybí ${beads(overflow)}. Uber motiv, nebo prodluž náramek v Detailech.`) : null,
@@ -181,6 +181,11 @@ export class Composer {
     const order = () => tiles.slice().sort((a, b) => a.style.order - b.style.order);
     for (const tile of tiles) {
       const index = Number(tile.dataset.index);
+      tile.addEventListener('click', (e) => {
+        if (e.detail !== 0) return; // Pointer gestures are handled on release.
+        this.selectSlot(index + 1);
+        this.bar.querySelectorAll('.tile')[index]?.focus({ preventScroll: true });
+      });
       tile.addEventListener('pointerdown', (e) => {
         drag = { index, to: index, x: e.clientX, y: e.clientY, moved: false };
         tile.setPointerCapture(e.pointerId);
@@ -393,7 +398,7 @@ export class Composer {
       this._note(p),
       fitted && p.w !== fitted ? el('button', { class: 'linkish', onclick: () => update({ w: fitted }) }, `Vrátit šířku podle motivu, ${fitted} řad`) : null,
       el('p', { class: 'hint' }, `Délka ${beads(p.n)} se počítá ze zápěstí ${czNumber(store.design.wrist)} cm.`,
-        part.cells ? ' Změna rozložení vzor přepočítá a ruční kreslení přepíše. Vrátit se dá tlačítkem Zpět ve schématu.' : null),
+        part.cells ? ' Změna rozložení vzor přepočítá a ruční kreslení přepíše. Vrátit se dá tlačítkem Zpět v horní liště.' : null),
     );
   }
 }

@@ -3,6 +3,7 @@
 import { clone, sceneSpec } from '../core/design.js';
 import { compactColumns } from '../techniques/peyote.js';
 import { el } from './util.js';
+import { drawFlatPreview } from './flat-preview.js';
 
 const PHONE = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 820;
 const W = PHONE ? 600 : 720;
@@ -25,7 +26,7 @@ function getStage() {
       stage.setSurface('white');
       return stage;
     })().catch((err) => {
-      console.error(err);
+      console.warn('3D náhledy nejsou dostupné, používám 2D.', err);
       return null;
     });
   }
@@ -45,8 +46,7 @@ function compact(design) {
   return d;
 }
 
-function renderInto(stage, item) {
-  const d = compact(item.design);
+function renderInto(stage, d) {
   const spec = sceneSpec(d);
   spec.poseKind = 'flat';
   spec.findings = null;
@@ -69,8 +69,8 @@ async function pump() {
     const item = queue.shift();
     if (!item.target.isConnected) continue;
     if (!cache.has(item.key)) {
-      if (!stage) break;
-      cache.set(item.key, await renderInto(stage, item));
+      if (!stage) continue;
+      cache.set(item.key, await renderInto(stage, item.design));
       // Yield to the page. A timer too, because hidden tabs get no animation frames.
       await new Promise((r) => {
         requestAnimationFrame(() => setTimeout(r, 0));
@@ -87,28 +87,39 @@ function paint(item) {
   if (src) item.target.src = src;
 }
 
+// Show the actual pattern immediately. If WebGL isn't available the same
+// preview remains usable, with no second pass through the gallery.
+function show(item) {
+  delete item.target._thumb;
+  if (cache.has(item.key)) return paint(item);
+  item.design = compact(item.makeDesign());
+  const preview = el('canvas');
+  drawFlatPreview(preview, item.design, { width: W, height: H, dpr: 1, view: 'thumbnail' });
+  preview.toBlob((blob) => {
+    // The full render may already be ready by the time the preview encodes.
+    if (!blob || item.target.src || !item.target.isConnected) return;
+    const url = URL.createObjectURL(blob);
+    item.target.addEventListener('load', () => URL.revokeObjectURL(url), { once: true });
+    item.target.src = url;
+  }, 'image/jpeg', 0.88);
+  queue.push(item);
+  pump();
+}
+
 const io = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
   for (const entry of entries) {
     if (!entry.isIntersecting) continue;
     io.unobserve(entry.target);
-    const item = entry.target._thumb;
-    if (cache.has(item.key)) paint(item);
-    else {
-      queue.push(item);
-      pump();
-    }
+    if (entry.target.isConnected) show(entry.target._thumb);
   }
 }, { rootMargin: '250px' }) : null;
 
 export function thumbImage(key, makeDesign) {
   const img = el('img', { class: 'thumb', alt: '' });
-  const item = { key, target: img, get design() { return makeDesign(); } };
+  const item = { key, target: img, makeDesign };
   img._thumb = item;
   if (io) io.observe(img);
-  else {
-    queue.push(item);
-    pump();
-  }
+  else show(item);
   return img;
 }
 

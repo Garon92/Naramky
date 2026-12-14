@@ -207,7 +207,7 @@ export function deleteAllSaved() {
 // Saved designs are only what someone chose to save. Changes left behind by opening something
 // else wait here instead, so trying things out fills nothing up: the oldest simply drop off.
 
-export const DRAFT_NOTE = 'Neuložené změny čekají v Moje návrhy v části Rozpracované. Uložené návrhy se nezměnily.';
+export const DRAFT_NOTE = 'Neuložené změny najdeš v části Moje návrhy → Rozpracované.';
 export { DRAFT_LIMIT };
 
 export function draftList() {

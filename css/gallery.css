@@ -1,0 +1,44 @@
+.gallery [hidden] { display: none; }
+.gallery-search { display: flex; align-items: center; gap: 10px; padding: 0 4px 0 14px; width: min(100%, 340px); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; color: var(--muted); }
+.gallery-search:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.gallery-search input { width: 100%; min-width: 0; height: 44px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); }
+.gallery-search input::-webkit-search-cancel-button { display: none; }
+.gallery-search input::placeholder { color: var(--muted); }
+.gallery-search button { display: grid; place-items: center; flex: none; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 9px; background: transparent; }
+.gallery-search button:hover { background: var(--soft); color: var(--ink); }
+.gallery .coll-tabs { margin: 24px 0 14px; gap: 8px; }
+.gallery .coll-tabs button { font-size: 14px; padding: 6px 13px; border-color: var(--line); background: var(--card); }
+.gallery .coll-tabs button:hover { border-color: var(--accent-text); }
+.gallery .coll-tabs button.on { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+.gallery .coll-tabs small { font-size: 13px; margin-left: 7px; font-variant-numeric: tabular-nums; opacity: 1; }
+.gallery-select { display: none; }
+.gallery-info { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; min-height: 36px; }
+.gallery-summary { margin: 0; color: var(--muted); font-size: 14px; }
+.gallery-summary:empty { display: none; }
+.gallery-blank { display: flex; gap: 8px; flex: none; }
+.gallery-blank .btn { margin: 0; color: var(--accent-text); }
+.gallery-blank .btn:hover { border-color: currentColor; }
+.gallery .group-title { margin: 28px 0 12px; }
+.gallery .grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+.gallery .meta { width: 100%; flex: 1; padding: 13px 15px; }
+.gallery .has-ways { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; }
+.gallery .has-ways b { grid-column: 1 / -1; }
+.gallery .dots i { border-radius: 50%; }
+.gallery .empty { margin-top: 20px; }
+.gallery-credit { margin-top: 36px; }
+
+@media (max-width: 760px) {
+  .gallery .page-head { margin-bottom: 10px; }
+  .gallery-search, .gallery-info { width: 100%; }
+  .gallery .coll-tabs { display: none; }
+  .gallery-select { display: flex; position: relative; align-items: center; }
+  .gallery-select select { appearance: none; min-height: 46px; padding-inline: 14px 42px; border-radius: 12px; }
+  .gallery-select .icon { position: absolute; right: 12px; color: var(--muted); transform: rotate(90deg); pointer-events: none; }
+  .gallery-info { flex-wrap: wrap; margin-top: 12px; min-height: 0; }
+  .gallery-blank { width: 100%; }
+  .gallery-blank .btn { flex: 1; padding: 6px; min-height: 42px; gap: 4px; }
+  .gallery .group-title { margin-top: 20px; }
+}
+@media (max-width: 350px) {
+  .gallery-blank .icon { display: none; }
+}

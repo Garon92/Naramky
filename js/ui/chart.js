@@ -4,10 +4,11 @@ import { NONE, grid, ensureCells, floodFill, mirrorCell, beadDims } from '../tec
 import { MOTIFS, parseMotif, placeMotif } from '../core/motifs.js';
 import { PIXELS, placePixels, pixelSize } from '../core/pixels.js';
 import { store } from './store.js';
-import { el, icon, flatColor, toast } from './util.js';
+import { el, icon, flatColor, toast, beadSwatch, colorTitle } from './util.js';
 
 const PAD_LEFT = 26;
 const PAD_TOP = 22;
+const ZOOM_STEPS = [100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 800, 1000, 1250, 1500];
 
 export function drawChart(canvas, design, part, { cell, hover = [], ghostSlot = null, labels = true } = {}) {
   const { w, n, cells } = grid(part);
@@ -52,7 +53,7 @@ export function drawChart(canvas, design, part, { cell, hover = [], ghostSlot = 
     const every = cell < 9 ? 20 : 10;
     for (let c = every - 1; c < n; c += every) ctx.fillText(String(c + 1), pad.x + (c + 0.5) * cw, 10);
     ctx.textAlign = 'right';
-    const rowEvery = ch < 9 ? 2 : 1;
+    const rowEvery = Math.max(1, Math.ceil(9 / ch));
     for (let r = 0; r < w; r += rowEvery) ctx.fillText(String(r + 1), PAD_LEFT - 6, pad.y + (r + 0.5) * ch);
   }
   // Hover and stamp preview.
@@ -82,11 +83,15 @@ const TOOLS = [
 ];
 
 export class ChartEditor {
-  constructor(container, part, { onChange, getSlot } = {}) {
+  constructor(container, part, { onChange, getSlot, getColor, chooseColor } = {}) {
     this.part = part;
     this.onChange = onChange;
     this.getSlot = getSlot ?? (() => store.selected);
-    this.tool = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 820 ? 'hand' : 'brush';
+    this.getColor = getColor;
+    this.chooseColor = chooseColor;
+    this.mobile = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 820;
+    this.tool = this.mobile ? 'hand' : 'brush';
+    this.zoom = null;
     this.mirrorX = false;
     this.mirrorY = false;
     this.motif = 'heartS';
@@ -103,7 +108,15 @@ export class ChartEditor {
 
   _build() {
     this.toolbar = el('div', { class: 'toolbar', role: 'toolbar', 'aria-label': 'Nástroje kreslení' });
-    this.canvas = el('canvas', { class: 'chart-canvas' });
+    const zoomButton = (label, content, step) => el('button', {
+      class: step ? 'tool' : 'tool zoom-fit', title: label, 'aria-label': label, onclick: () => this._zoom(step),
+    }, content);
+    this.zoomOut = zoomButton('Oddálit schéma', icon('minus'), -1);
+    this.zoomFit = zoomButton('Přizpůsobit šířce', '100 %', 0);
+    this.zoomIn = zoomButton('Přiblížit schéma', icon('plus'), 1);
+    this.zoomBar = el('div', { class: 'chart-zoom', role: 'group', 'aria-label': 'Přiblížení schématu' },
+      this.zoomOut, this.zoomFit, this.zoomIn);
+    this.canvas = el('canvas', { class: 'chart-canvas', 'aria-label': 'Schéma náramku' });
     this.scroll = el('div', { class: 'chart-scroll' }, this.canvas);
     this.dom.append(this.toolbar, this.scroll);
     this._renderToolbar();
@@ -118,17 +131,20 @@ export class ChartEditor {
         this.draw();
       }
     });
-    new ResizeObserver(() => this.draw()).observe(this.scroll);
+    this.resize = new ResizeObserver(() => this.draw());
+    this.resize.observe(this.scroll);
     this._keys = (e) => this._onKey(e);
     document.addEventListener('keydown', this._keys);
   }
 
   destroy() {
     document.removeEventListener('keydown', this._keys);
+    this.resize.disconnect();
   }
 
   _renderToolbar() {
     const bar = this.toolbar;
+    const color = this.getColor?.();
     const items = [
       ...TOOLS.map((t) => el('button', {
         class: `tool${this.tool === t.id ? ' on' : ''}`, title: `${t.label} (${t.key.toUpperCase()})`, 'aria-label': t.label, 'aria-pressed': String(this.tool === t.id),
@@ -140,16 +156,18 @@ export class ChartEditor {
       }, Object.entries(this.part.params.loom ? PIXELS : MOTIFS).map(([id, m]) => el('option', { value: id, selected: id === this.motif }, m.label))) : null,
       el('span', { class: 'sep' }),
       el('button', {
-        class: `tool${this.mirrorX ? ' on' : ''}`, title: 'Zrcadlit zleva doprava', 'aria-pressed': String(this.mirrorX),
+        class: `tool${this.mirrorX ? ' on' : ''}`, title: 'Zrcadlit zleva doprava', 'aria-label': 'Zrcadlit zleva doprava', 'aria-pressed': String(this.mirrorX),
         onclick: () => { this.mirrorX = !this.mirrorX; this._renderToolbar(); },
-      }, icon('mirror'), '↔'),
+      }, icon('mirror')),
       el('button', {
-        class: `tool${this.mirrorY ? ' on' : ''}`, title: 'Zrcadlit shora dolů', 'aria-pressed': String(this.mirrorY),
+        class: `tool mirror-y${this.mirrorY ? ' on' : ''}`, title: 'Zrcadlit shora dolů', 'aria-label': 'Zrcadlit shora dolů', 'aria-pressed': String(this.mirrorY),
         onclick: () => { this.mirrorY = !this.mirrorY; this._renderToolbar(); },
-      }, icon('mirror'), '↕'),
-      el('span', { class: 'sep' }),
-      el('button', { class: 'tool', title: 'Zpět (Ctrl+Z)', 'aria-label': 'Zpět', disabled: !store.past.length, onclick: () => store.undo() }, icon('undo')),
-      el('button', { class: 'tool', title: 'Znovu (Ctrl+Shift+Z)', 'aria-label': 'Znovu', disabled: !store.future.length, onclick: () => store.redo() }, icon('redo')),
+      }, icon('mirror')),
+      color ? el('button', {
+        class: 'chart-color', title: colorTitle(color), 'aria-label': `Vybrat barvu pro kreslení, ${colorTitle(color)}`,
+        onclick: this.chooseColor,
+      }, beadSwatch(color), 'Barva', icon('down')) : null,
+      this.zoomBar,
     ];
     bar.replaceChildren(...items.filter(Boolean));
     this.canvas.style.touchAction = this.tool === 'hand' ? 'auto' : 'none';
@@ -166,28 +184,51 @@ export class ChartEditor {
   }
 
   _onKey(e) {
-    if (e.target.matches('input, textarea, select')) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches('input, textarea, select, [contenteditable]')) return;
+    if (document.querySelector('dialog[open]')) return;
     if (!this.dom.isConnected || this.dom.closest('[hidden]')) return;
-    const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key.toLowerCase() === 'z') {
-      e.preventDefault();
-      if (e.shiftKey) store.redo();
-      else store.undo();
-      return;
-    }
-    if (mod) return;
     const t = TOOLS.find((x) => x.key === e.key.toLowerCase());
     if (t) this.setTool(t.id);
   }
 
+  _zoom(step) {
+    // Keep the bead under the centre of the scroller in the same position.
+    const s = this.scroll;
+    const x = s.clientWidth / 2 - PAD_LEFT;
+    const y = s.clientHeight / 2 - PAD_TOP;
+    const col = (s.scrollLeft + x) / this.geom.cw;
+    const row = (s.scrollTop + y) / this.geom.ch;
+    if (step > 0) this.zoom = Math.min(this.maxZoom, ZOOM_STEPS.find((z) => z > this.percent) ?? this.maxZoom);
+    else if (step < 0) this.zoom = ZOOM_STEPS.filter((z) => z < this.percent).at(-1) ?? 100;
+    else this.zoom = 100;
+    this.draw();
+    s.scrollLeft = col * this.geom.cw - x;
+    s.scrollTop = row * this.geom.ch - (s.clientHeight / 2 - PAD_TOP);
+  }
+
   draw() {
-    const avail = this.scroll.clientWidth - PAD_LEFT - 8;
-    const { n } = this.part.params;
-    const fit = avail / (n + 0.5);
-    const min = navigator.maxTouchPoints > 0 ? 15 : 9;
-    this.cell = Math.max(min, Math.min(26, fit));
+    const avail = this.scroll.clientWidth - PAD_LEFT - 5;
+    if (avail <= 0) return; // Hidden while the guide is open.
+    const cols = this.part.params.n + 0.5;
+    const fit = avail / cols;
+    // Keep touch targets at least 15px on first opening. Limit the backing canvas
+    // size when zooming long bands on high-density screens.
+    const initial = this.mobile ? Math.max(100, Math.ceil(1500 / fit)) : 100;
+    const maxZoom = Math.max(100, Math.floor(100 * Math.min(40, 4000 / cols) / fit));
+    const percent = Math.min(maxZoom, this.zoom ?? initial);
+    if (percent !== this.percent || maxZoom !== this.maxZoom) {
+      this.percent = percent;
+      this.maxZoom = maxZoom;
+      this.zoomOut.disabled = percent === 100;
+      this.zoomIn.disabled = percent === maxZoom;
+      this.zoomFit.textContent = `${percent} %`;
+      this.zoomFit.setAttribute('aria-label', `${percent} %, přizpůsobit šířce`);
+    }
+    this.cell = fit * percent / 100;
+    const firstDraw = !this.geom;
     const ghost = this.tool === 'stamp' && this.hover.length > 1 ? store.selected : null;
     this.geom = drawChart(this.canvas, store.design, this.part, { cell: this.cell, hover: this.hover, ghostSlot: ghost });
+    if (firstDraw && this.mobile) this.scroll.scrollLeft = (this.scroll.scrollWidth - this.scroll.clientWidth) / 2;
   }
 
   _cellAt(e) {
@@ -236,7 +277,14 @@ export class ChartEditor {
   }
 
   _down(e) {
-    if (this.tool === 'hand') return;
+    if (e.button !== 0 || !e.isPrimary) return;
+    if (this.tool === 'hand') {
+      if (e.pointerType === 'touch') return; // Native scrolling with momentum.
+      this.pan = { x: e.clientX + this.scroll.scrollLeft, y: e.clientY + this.scroll.scrollTop };
+      this.canvas.setPointerCapture(e.pointerId);
+      this.canvas.style.cursor = 'grabbing';
+      return;
+    }
     const at = this._cellAt(e);
     if (!at) return;
     const { w, n } = this.part.params;
@@ -274,6 +322,11 @@ export class ChartEditor {
   }
 
   _move(e) {
+    if (this.pan) {
+      this.scroll.scrollLeft = this.pan.x - e.clientX;
+      this.scroll.scrollTop = this.pan.y - e.clientY;
+      return;
+    }
     if (this.tool === 'hand') return;
     const at = this._cellAt(e);
     if (this.painting && at) {
@@ -286,6 +339,10 @@ export class ChartEditor {
   }
 
   _up() {
+    if (this.pan) {
+      this.pan = null;
+      this.canvas.style.cursor = this.tool === 'hand' ? 'grab' : 'crosshair';
+    }
     this.painting = false;
   }
 }
