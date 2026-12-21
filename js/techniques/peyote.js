@@ -8,9 +8,9 @@ import { pixelOf, placePixels, pixelSize } from '../core/pixels.js';
 export const NONE = 255;
 
 export const BEAD_SIZES = {
-  15: { shape: 'delica15', label: '15/0 (DBS)', perGram: 350 },
-  11: { shape: 'delica11', label: '11/0 (DB)', perGram: 200 },
-  10: { shape: 'delica10', label: '10/0 (DBM)', perGram: 108 },
+  15: { shape: 'delica15', label: '15/0 (DBS)' },
+  11: { shape: 'delica11', label: '11/0 (DB)' },
+  10: { shape: 'delica10', label: '10/0 (DBM)' },
 };
 export const DEFAULT_SIZE = 15;
 
@@ -454,7 +454,7 @@ export function grid(part) {
 export function beadDims(part) {
   const def = BEAD_SIZES[part.params.size ?? DEFAULT_SIZE];
   const [D, L] = SHAPES[def.shape].size;
-  return { D, L, shape: def.shape, perGram: def.perGram, label: def.label };
+  return { D, L, shape: def.shape, label: def.label };
 }
 
 // Real size in millimetres. Along the band a bead takes its diameter, across its length.
@@ -491,10 +491,10 @@ export function build(part) {
 
 export function counts(part) {
   const { cells } = grid(part);
-  const { shape, perGram, label } = beadDims(part);
+  const { shape } = beadDims(part);
   const map = new Map();
   for (const slot of cells) if (slot !== NONE) map.set(slot, (map.get(slot) ?? 0) + 1);
-  return [...map.entries()].map(([slot, count]) => ({ slot, count, shape, perGram, material: `Delica ${label}` }));
+  return [...map.entries()].map(([slot, count]) => ({ slot, count, shape }));
 }
 
 // Real thread order. Passes go back and forth across the band. The first string lays

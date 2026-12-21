@@ -4,10 +4,12 @@ import { store, saveCurrent, savedTarget, shareLink, NO_LINK } from './store.js'
 import { PhotoHost, VIEWS } from './photo.js';
 import { ChartEditor } from './chart.js';
 import { renderGuide } from './guide.js';
-import { el, icon, beadSwatch, flatColor, colorTitle, displayCode, toast, copyText, saveFile, czNumber, plural, safeStorage } from './util.js';
+import { el, fill, icon, beadSwatch, flatColor, colorTitle, displayCode, toast, saveFile, czNumber, plural, safeStorage } from './util.js';
 import { Composer } from './composer.js';
-import { PALETTE, FAMILIES, allBeads, extraBeads, czName, finishLabel, bead, codeOf, isMatte, lightToDark } from '../core/catalog.js';
-import { TECHNIQUES, paintablePart, applyWrist, groupsOf, groupOfSlot, setGroupColor, applyColorway, setBeadSlot, extraSlotFor, pruneExtras, resetBead, removeExtraColor, EXTRA_GROUP } from '../core/design.js';
+import { askHowToSave } from './dialogs.js';
+import { openShare, slug } from './share.js';
+import { PALETTE, FAMILIES, allBeads, extraBeads, czName, finishLabel, bead, codeOf, isMatte, lightToDark, hasBead } from '../core/catalog.js';
+import { TECHNIQUES, paintablePart, applyWrist, shapesOfSlots, groupsOf, groupOfSlot, setGroupColor, applyColorway, setBeadSlot, extraSlotFor, pruneExtras, resetBead, removeExtraColor, EXTRA_GROUP } from '../core/design.js';
 import { patternById } from '../core/presets.js';
 import { searchBeads } from '../core/search.js';
 import { bandSize, figuresOf } from '../techniques/peyote.js';
@@ -22,14 +24,8 @@ function iconButton(name, label, onclick) {
 }
 
 const STAGE_SPLIT = 'naramky:stage-split';
-
-// The clipboard only takes PNG.
-async function toPng(blob) {
-  const bitmap = await createImageBitmap(blob);
-  const canvas = el('canvas', { width: bitmap.width, height: bitmap.height });
-  canvas.getContext('2d').drawImage(bitmap, 0, 0);
-  return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-}
+const RECENT = 'naramky:recent'; // the last colours picked, the newest first
+const RECENT_LIMIT = 8;
 
 const METALS = [
   ['steel', 'Chirurgická ocel'], ['rose', 'Růžové zlato'], ['gold', 'Zlatá'], ['dark', 'Tmavá'], ['none', 'Bez spony'],
@@ -48,6 +44,7 @@ export class Designer {
     this.family = 'blue';
     this.query = '';
     this.tapMode = 'select';
+    this.recent = (safeStorage.get(RECENT) ?? '').split(' ').filter(hasBead);
     this._build();
     this.unsub = store.subscribe((kind) => this._onChange(kind));
     this.unsubTheme = onThemeChange(() => {
@@ -115,6 +112,7 @@ export class Designer {
     this.waysBox = el('div');
     this.hintEl = el('p', { class: 'paint-hint hint' });
     this.colorHead = el('div', { class: 'color-head' });
+    this.quickBox = el('div', { class: 'quick' });
     this.paletteBox = el('div', { class: 'palette' });
     this.catalogGrid = el('div', { class: 'palette catalog-grid', hidden: true });
     this.tip = el('div', { class: 'swatch-tip' });
@@ -133,6 +131,7 @@ export class Designer {
         this.memberBox,
         this.hintEl,
         this.colorHead,
+        this.quickBox,
         this.paletteBox,
         this.catalogGrid,
         this.labelBox,
@@ -357,6 +356,7 @@ export class Designer {
   // First row: kinds of objects. Second row: all of that kind at once, or each alone.
   _renderSlots() {
     const d = store.design;
+    this.shapes = shapesOfSlots(d);
     const current = groupOfSlot(d, store.selected);
     this.colorPanel.classList.toggle('painting', this.tapMode === 'paint');
     this.slotsBox.replaceChildren(
@@ -365,7 +365,7 @@ export class Designer {
         const on = g.name === current.name;
         const detail = g.slots.length > 1
           ? (codes.length === 1 ? 'všechny stejné' : `${g.slots.length} ${plural(g.slots.length, 'kus', 'kusy', 'kusů')}`)
-          : displayCode(codes[0]) || czName(codes[0]);
+          : this._shopCode(codes[0], g.slots[0]) || czName(codes[0]);
         return el('button', {
           class: `slot${on ? ' on' : ''}`, role: 'radio', 'aria-checked': String(on),
           onclick: () => this._selectGroup(g),
@@ -517,18 +517,28 @@ export class Designer {
     this.labelBox.replaceChildren(el('label', { class: 'field' }, 'Název vybrané části', input));
   }
 
+  // A colour goes by the code it has in the beads a part is made of. Printed letters have none.
+  _shopCode(code, slot = store.selected) {
+    const shape = this.shapes[slot]?.[0];
+    return shape ? displayCode(code, shape) : '';
+  }
+
+  _shopTitle(code) {
+    return [this._shopCode(code), czName(code)].filter(Boolean).join(' · ');
+  }
+
   // Names of catalogue colours often say the finish already.
   _hoverTip(code) {
     const name = czName(code);
     const finish = finishLabel(bead(code).finish);
-    const details = [displayCode(code), name.includes(finish) ? null : finish].filter(Boolean);
+    const details = [this._shopCode(code), name.includes(finish) ? null : finish].filter(Boolean);
     this.tip.replaceChildren(el('b', {}, name), details.length ? ` · ${details.join(' · ')}` : '');
   }
 
   _showTip() {
     const d = store.design;
     if (this.tapMode === 'paint') {
-      this.tip.replaceChildren(el('b', {}, 'Přebarvuješ barvou'), `: ${colorTitle(this.paintCode)}`);
+      this.tip.replaceChildren(el('b', {}, 'Přebarvuješ barvou'), `: ${this._shopTitle(this.paintCode)}`);
       return;
     }
     const slot = d.slots[store.selected];
@@ -536,12 +546,13 @@ export class Designer {
     const g = groupOfSlot(d, store.selected);
     const name = store.allInGroup ? `${g.name}, všechny najednou` : slot.label;
     const mixed = store.allInGroup && new Set(g.slots.map((i) => d.slots[i].code)).size > 1;
-    this.tip.replaceChildren(el('b', {}, name), mixed ? '' : `: ${colorTitle(slot.code)}`);
+    this.tip.replaceChildren(el('b', {}, name), mixed ? '' : `: ${this._shopTitle(slot.code)}`);
   }
 
   _setColor(code) {
     if (this.tapMode === 'paint') {
       this.paintCode = code;
+      this._remember(code);
       this._renderPalette();
       this.chart?.refreshToolbar();
       this._showTip();
@@ -551,12 +562,19 @@ export class Designer {
     const g = groupOfSlot(d, store.selected);
     const targets = store.allInGroup ? g.slots : [store.selected];
     if (targets.every((i) => d.slots[i].code === code)) return;
+    this._remember(code, ...targets.map((i) => d.slots[i].code));
     store.snapshot();
     if (store.allInGroup) setGroupColor(d, store.selected, code);
     else d.slots[store.selected].code = code;
     d.colorway = null;
     store.notify('color');
     this._showTip();
+  }
+
+  // The replaced colour counts as used too, so the way back to it is one tap.
+  _remember(...codes) {
+    this.recent = [...new Set([...codes, ...this.recent])].slice(0, 2 * RECENT_LIMIT);
+    safeStorage.set(RECENT, this.recent.join(' '));
   }
 
   _renderColorways() {
@@ -591,7 +609,28 @@ export class Designer {
     ));
   }
 
+  // Colours of this design and the last ones picked, for using the same colour again.
+  _renderQuick() {
+    const used = [...new Set(store.design.slots.map((s) => s.code))];
+    const recent = this.recent.filter((code) => !used.includes(code)).slice(0, RECENT_LIMIT);
+    const key = `${used.join(' ')}|${recent.join(' ')}`;
+    if (this.quickPick || key === this.quickKey) return;
+    this.quickKey = key;
+    const focused = this.quickBox.contains(document.activeElement) ? document.activeElement.dataset.code : null;
+    const swatch = (code) => this._swatch(code, () => {
+      // The row stays as it is under the finger that has just picked from it.
+      this.quickPick = true;
+      this._setColor(code);
+      this.quickPick = false;
+    });
+    fill(this.quickBox,
+      el('p', { class: 'palette-head' }, recent.length ? 'V návrhu a naposledy použité' : 'V návrhu'),
+      el('div', { class: 'quick-row' }, used.map(swatch), recent.length ? el('i') : null, recent.map(swatch)));
+    if (focused) this.quickBox.querySelector(`[data-code="${focused}"]`)?.focus({ preventScroll: true });
+  }
+
   _renderPalette() {
+    this._renderQuick();
     const g = groupOfSlot(store.design, store.selected);
     const mixed = store.allInGroup && new Set(g.slots.map((i) => store.design.slots[i].code)).size > 1;
     const current = this.tapMode === 'paint' ? this.paintCode : mixed ? null : store.design.slots[store.selected]?.code;
@@ -604,10 +643,10 @@ export class Designer {
     }
   }
 
-  _swatch(code) {
+  _swatch(code, pick = () => this._setColor(code)) {
     return el('button', {
       class: 'swatch', 'data-code': code, 'aria-pressed': 'false', title: colorTitle(code), 'aria-label': colorTitle(code),
-      onclick: () => this._setColor(code),
+      onclick: pick,
       onpointerenter: () => this._hoverTip(code),
       onpointerleave: () => this._showTip(),
     }, beadSwatch(code));
@@ -890,29 +929,14 @@ export class Designer {
     this._showTip();
   }
 
-  // Changes to a design that is already saved could be a fix or a new variant, so ask.
-  _save() {
+  async _save() {
     const target = savedTarget();
     if (!target) {
       this._saveAs(false);
       return;
     }
-    const choose = (asNew) => {
-      dialog.close();
-      this._saveAs(asNew);
-    };
-    const dialog = el('dialog', {},
-      el('h2', {}, 'Uložit změny'),
-      el('p', {}, `Chceš přepsat návrh „${target.name}“, nebo zachovat původní verzi a uložit změny zvlášť?`),
-      el('div', { class: 'dialog-actions' },
-        el('button', { class: 'btn', onclick: () => dialog.close() }, 'Zrušit'),
-        el('button', { class: 'btn', onclick: () => choose(false) }, 'Přepsat'),
-        el('button', { class: 'btn primary', onclick: () => choose(true) }, 'Uložit jako nový'),
-      ),
-    );
-    dialog.addEventListener('close', () => dialog.remove());
-    document.body.append(dialog);
-    dialog.showModal();
+    const answer = await askHowToSave(target.name);
+    if (answer) this._saveAs(answer === 'new');
   }
 
   _saveAs(asNew) {
@@ -944,11 +968,17 @@ export class Designer {
 
   _shareText() {
     const d = store.design;
+    const shapes = shapesOfSlots(d);
+    // One part can take several kinds of beads, and each has its own code of the colour.
+    const color = (slots) => {
+      const { code } = d.slots[slots[0]];
+      const codes = new Set(slots.flatMap((i) => shapes[i].map((shape) => displayCode(code, shape))));
+      return [[...codes].filter(Boolean).join(', '), czName(code)].filter(Boolean).join(' · ');
+    };
     const lines = [`Návrh náramku: ${d.name}`];
     for (const g of groupsOf(d)) {
-      const codes = new Set(g.slots.map((i) => d.slots[i].code));
-      if (codes.size === 1) lines.push(`${g.name}: ${colorTitle([...codes][0])}`);
-      else for (const i of g.slots) lines.push(`${d.slots[i].label}: ${colorTitle(d.slots[i].code)}`);
+      if (new Set(g.slots.map((i) => d.slots[i].code)).size === 1) lines.push(`${g.name}: ${color(g.slots)}`);
+      else for (const i of g.slots) lines.push(`${d.slots[i].label}: ${color([i])}`);
     }
     lines.push(`Zápěstí: ${czNumber(d.wrist)} cm`);
     if (d.note) lines.push(`Poznámka: ${d.note}`);
@@ -962,73 +992,14 @@ export class Designer {
       toast(NO_LINK);
       return;
     }
-    const message = `${this._shareText()}\n\n${link}`;
-    const fileName = `${slug(d.name)}.jpg`;
-    const canShareFiles = !!navigator.canShare?.({ files: [new File([''], fileName, { type: 'image/jpeg' })] });
-    const copy = async (text, done) => toast((await copyText(text)) ? done : 'Kopírování se nepovedlo.');
-    // On a computer the photo travels through the clipboard, for example into WhatsApp Web.
-    const copyPhoto = navigator.maxTouchPoints === 0 && !!navigator.clipboard?.write && typeof ClipboardItem !== 'undefined'
-      ? el('button', { class: 'btn', disabled: true }, 'Připravuju fotku…')
-      : null;
-    let main;
-    if (canShareFiles) {
-      // The share sheet needs a fresh tap, so the photo is made before that tap.
-      main = el('button', { class: 'btn primary', disabled: true }, 'Připravuju fotku…');
-    } else if (navigator.share) {
-      main = el('button', { class: 'btn primary', onclick: () => this._shareNative({ title: d.name, text: this._shareText(), url: link }, dialog) }, icon('send'), 'Sdílet');
-    } else {
-      main = el('button', { class: 'btn primary', onclick: () => copy(message, 'Zpráva je zkopírovaná, stačí ji vložit.') }, 'Kopírovat zprávu');
-    }
-    const dialog = el('dialog', {},
-      el('h2', {}, 'Sdílet návrh'),
-      el('p', {}, 'Každý s odkazem uvidí náramek, návod i seznam korálků. Zprávu si můžeš zkopírovat a poslat, komu chceš.'),
-      el('p', { class: 'hint' }, 'WhatsApp ukazuje u odkazu vždy stejný obrázek. Pokud chceš ukázat svůj návrh rovnou ve zprávě, přilož fotku.'),
-      el('textarea', { class: 'input share-text', readonly: true, 'aria-label': 'Text zprávy' }, message),
-      el('div', { class: 'dialog-actions' },
-        el('button', { class: 'btn', onclick: () => dialog.close() }, 'Zavřít'),
-        el('button', { class: 'btn', onclick: () => copy(link, 'Odkaz je zkopírovaný.') }, icon('link'), 'Jen odkaz'),
-        copyPhoto,
-        main,
-      ),
-    );
-    dialog.addEventListener('close', () => dialog.remove());
-    document.body.append(dialog);
-    dialog.showModal();
-    if (!canShareFiles && !copyPhoto) return;
-    // The share sheet and the clipboard need a fresh tap, so the photo is made before that tap.
-    // Let the dialog paint first, because rendering the photo blocks for a moment.
-    setTimeout(async () => {
-      const blob = await this.photo.photoBlob(1600, 32).catch(() => null);
-      if (copyPhoto) {
-        copyPhoto.disabled = !blob;
-        copyPhoto.replaceChildren(icon('photo'), blob ? 'Kopírovat fotku' : 'Fotka se nepovedla');
-        copyPhoto.onclick = () => this._copyPhoto(blob);
-      }
-      if (!canShareFiles) return;
-      main.disabled = false;
-      main.replaceChildren(icon('send'), blob ? 'Sdílet s fotkou' : 'Sdílet');
-      const files = blob ? [new File([blob], fileName, { type: 'image/jpeg' })] : undefined;
-      main.onclick = () => this._shareNative({ title: d.name, text: message, files }, dialog);
-    }, 60);
-  }
-
-  async _copyPhoto(blob) {
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(blob) })]);
-      toast('Fotka je zkopírovaná. Vlož ji do WhatsAppu a přidej k ní zprávu.', 4000);
-    } catch (err) {
-      console.warn(err);
-      toast('Kopírování se nepovedlo. Fotku si můžeš stáhnout tlačítkem Fotka.', 4000);
-    }
-  }
-
-  async _shareNative(data, dialog) {
-    try {
-      await navigator.share(data);
-      dialog.close();
-    } catch (err) {
-      if (err.name !== 'AbortError') toast('Sdílení se nepovedlo, použij tlačítko Jen odkaz.');
-    }
+    openShare({
+      title: 'Sdílet návrh',
+      about: 'Každý s odkazem uvidí náramek, návod i seznam korálků. Zprávu si můžeš zkopírovat a poslat, komu chceš.',
+      name: d.name,
+      text: this._shareText(),
+      link,
+      makePhoto: () => this.photo.photoBlob(1600, 32),
+    });
   }
 
   _print() {
@@ -1038,8 +1009,4 @@ export class Designer {
     if (url && guide) guide.prepend(el('img', { class: 'print-photo', src: url, alt: '' }));
     requestAnimationFrame(() => window.print());
   }
-}
-
-export function slug(name) {
-  return name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'naramek';
 }

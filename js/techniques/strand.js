@@ -15,9 +15,6 @@ function advance(shape) {
   return def.size[1] * 0.98;
 }
 
-const perGram = (shape) => SHAPES[shape]?.perGram ?? 100;
-const materialName = (shape) => SHAPES[shape]?.label ?? shape;
-
 export function strandBeads(strand, lengthMm) {
   const out = [];
   let s = 0;
@@ -68,7 +65,7 @@ export function counts(part) {
   }
   return [...map.entries()].map(([k, count]) => {
     const [slot, shape] = k.split('|');
-    return { slot: Number(slot), count, shape, perGram: perGram(shape), material: materialName(shape) };
+    return { slot: Number(slot), count, shape };
   });
 }
 

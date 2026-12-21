@@ -1,0 +1,76 @@
+# Tries every change out, and publishes it only when everything works.
+name: Web
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, so an older change never gets published over a newer one.
+concurrency:
+  group: web-${{ github.ref }}
+
+jobs:
+  logic:
+    name: Logika
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm test
+
+  browser:
+    name: Proklikání, ${{ matrix.device }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [phone, computer]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The phone runs in the engine of Safari. Chrome for the computer is on the machine already.
+      - if: matrix.device == 'phone'
+        run: npx playwright install --with-deps webkit
+      - run: npx playwright test --project=${{ matrix.device }}
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ matrix.device }}
+          path: test-results
+          retention-days: 7
+
+  publish:
+    name: Zveřejnění
+    needs: [logic, browser]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node tools/build.mjs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - id: pages
+        uses: actions/deploy-pages@v5

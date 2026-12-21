@@ -10,8 +10,8 @@ globalThis.localStorage = {
 globalThis.location = { origin: 'https://example.test', pathname: '/Naramky/' };
 
 const {
-  store, saveCurrent, savedTarget, savedList, deleteSaved, deleteAllSaved, duplicateSaved, shareLink, restoreSession,
-  draftList, openDraft, saveDraft, deleteDraft, DRAFT_LIMIT,
+  store, saveCurrent, savedTarget, savedList, deleteSaved, deleteAllSaved, duplicateSaved, shareLink, restoreSession, savedCode, savedByCode, variantsHash,
+  draftList, draftTarget, openDraft, saveDraft, deleteDraft, DRAFT_LIMIT,
 } = await import('../js/ui/store.js');
 const { patternById } = await import('../js/core/presets.js');
 const { decodeDesign, encodeDesign, applyColorway } = await import('../js/core/design.js');
@@ -180,6 +180,56 @@ test('a draft can be saved or thrown away from the list', () => {
   assert.equal(openDraft('neni'), false);
 });
 
+test('a draft of a saved design says what saving would change, and can go next to it', () => {
+  saveCurrent();
+  const id = store.savedId;
+  const original = savedList()[0].data;
+  store.design.slots[1].code = 'DB0721';
+  store.open(patternById('zigzag').make());
+  const [draft] = draftList();
+  assert.equal(draftTarget(draft.id).id, id);
+  assert.equal(saveDraft(draft.id, { asNew: true }), '4 srdíčka 2');
+  const list = savedList();
+  assert.equal(list.length, 2);
+  assert.equal(list.find((x) => x.id === id).data, original, 'the first one stays as it was');
+  assert.equal(draftList().length, 0);
+
+  // Once the saved design is gone, there is nothing to ask about.
+  store.open(decodeDesign(original), { savedId: id });
+  store.design.slots[1].code = 'DB0726';
+  store.open(patternById('zigzag').make());
+  deleteSaved(id);
+  assert.equal(draftTarget(draftList()[0].id), null);
+  assert.equal(draftTarget('neni'), null);
+});
+
+test('a draft that replaces the design on screen does not leave the old version marked as saved', () => {
+  saveCurrent();
+  const id = store.savedId;
+  const original = savedList()[0].data;
+  store.design.slots[1].code = 'DB0721';
+  store.open(patternById('zigzag').make());
+  store.open(decodeDesign(original), { savedId: id });
+  assert.equal(store.isDirty(), false);
+
+  saveDraft(draftList()[0].id);
+  assert.equal(store.isDirty(), true, 'the screen still shows the version from before');
+  assert.equal(store.open(decodeDesign(savedList()[0].data), { savedId: id }), true, 'the replaced version waits as a draft');
+  assert.equal(store.design.slots[1].code, 'DB0721');
+  assert.equal(store.isDirty(), false);
+  assert.equal(draftList()[0].data, original);
+});
+
+test('a version saved meanwhile in another tab is not replaced without asking', () => {
+  saveCurrent();
+  const [entry] = savedList();
+  const newer = decodeDesign(entry.data);
+  newer.slots[1].code = 'DB0721';
+  memory.set('naramky:saved', JSON.stringify([{ ...entry, data: encodeDesign(newer) }]));
+  assert.equal(store.isDirty(), false, 'nothing changed in this tab');
+  assert.equal(savedTarget().id, entry.id);
+});
+
 test('all saved designs can go at once, and the one on screen stays', () => {
   saveCurrent();
   store.design.name = 'Druhý';
@@ -242,4 +292,32 @@ test('a share link holds the design but no private save data', () => {
   const back = decodeShare(link.split('#/n/')[1]);
   assert.equal(back.name, store.design.name);
   assert.equal(back.savedId, undefined);
+});
+
+test('a variant from a link is recognised as our own saved design', () => {
+  store.design.slots[1].code = 'DB0721';
+  saveCurrent();
+  store.load(hearts());
+  store.design.slots[1].code = 'DB0726';
+  saveCurrent();
+  const [second, first] = savedList();
+  assert.equal(variantsHash([savedCode(first), savedCode(second)]), `#/v/${savedCode(first)}/${savedCode(second)}`);
+  assert.equal(savedByCode(savedCode(first)).id, first.id);
+  assert.equal(savedByCode('srdce.3'), undefined, 'someone else sent this one');
+  memory.set('naramky:saved', JSON.stringify([{ id: 'stary', name: 'Starý', data: 'nesmysl', at: 0 }, ...savedList()]));
+  assert.equal(savedCode(savedList()[0]), null);
+  assert.equal(savedByCode(savedCode(first)).id, first.id, 'an unreadable entry is no obstacle');
+});
+
+test('variants saved one from another are numbered in a row', () => {
+  const names = [];
+  for (const code of ['DB0721', 'DB0726', 'DB0727']) {
+    store.design.slots[1].code = code;
+    names.push(saveCurrent({ asNew: true }).name);
+  }
+  assert.deepEqual(names, ['4 srdíčka', '4 srdíčka 2', '4 srdíčka 3']);
+  store.design.name = 'Léto 2026';
+  saveCurrent({ asNew: true });
+  store.design.slots[1].code = 'DB0201';
+  assert.equal(saveCurrent({ asNew: true }).name, 'Léto 2026 2', 'this number belongs to the name');
 });

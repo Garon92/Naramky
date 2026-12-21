@@ -50,7 +50,7 @@ export const store = {
 
   // Replaces the design without losing work. Says whether unsaved changes became a draft.
   open(design, { savedId = null } = {}) {
-    if (savedId && savedId === this.savedId && !this.isDirty()) return false; // already on screen
+    if (savedId && savedId === this.savedId && encodeDesign(design) === encodeDesign(this.design)) return false; // already on screen
     const kept = keepDraft();
     this.load(design, { savedId });
     return kept;
@@ -114,7 +114,7 @@ export function restoreSession() {
   store.load(patternById(DEFAULT_PATTERN).make());
 }
 
-const appUrl = () => `${location.origin}${location.pathname}`;
+export const appUrl = () => `${location.origin}${location.pathname}`;
 
 export const NO_LINK = 'Tenhle návrh je ze starší verze webu, takže ho odkazem sdílet nejde.';
 
@@ -124,6 +124,9 @@ export function shareLink(design) {
   return code && `${appUrl()}#/n/${code}`;
 }
 export const linkFromData = (data) => shareLink(decodeDesign(data));
+
+// Several designs in one address, to choose from. A share code never contains a slash.
+export const variantsHash = (codes) => `#/v/${codes.join('/')}`;
 
 // --- Saved designs ---
 
@@ -136,15 +139,28 @@ export function savedList() {
   }
 }
 
+// The share code of a saved design, or null for one from an older version of the site.
+export function savedCode(item) {
+  try {
+    return encodeShare(decodeDesign(item.data));
+  } catch {
+    return null;
+  }
+}
+export const savedByCode = (code) => savedList().find((x) => savedCode(x) === code);
+
 const writeList = (list) => safeStorage.set(SAVED, JSON.stringify(list));
 const newId = () => `d${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
 
 function uniqueName(list, name, ignoreId) {
   const taken = new Set(list.filter((x) => x.id !== ignoreId).map((x) => x.name));
   if (!taken.has(name)) return name;
+  // A variant of "Srdíčka 2" is "Srdíčka 3", not "Srdíčka 2 2".
+  const root = /^(.+) \d+$/.exec(name)?.[1];
+  const base = taken.has(root) ? root : name;
   let i = 2;
-  while (taken.has(`${name} ${i}`)) i++;
-  return `${name} ${i}`;
+  while (taken.has(`${base} ${i}`)) i++;
+  return `${base} ${i}`;
 }
 
 // Writes a design into its own entry, or a new one. Two designs never share an entry, even
@@ -157,10 +173,11 @@ function writeEntry(d, entryId) {
   return { ok: writeList([entry, ...list.filter((x) => x.id !== entry.id)]), entry };
 }
 
-// The saved design that saving would change, or null when saving makes a new one.
+// The saved design that saving would change, or null when there is nothing to change. Compares
+// with the storage, because another tab may have saved a newer version since.
 export function savedTarget() {
-  if (!store.savedId || !store.isDirty()) return null;
-  return savedList().find((x) => x.id === store.savedId) ?? null;
+  const entry = savedList().find((x) => x.id === store.savedId);
+  return entry && entry.data !== encodeDesign(store.design) ? entry : null;
 }
 
 // asNew leaves the saved design as it was and puts the changes next to it.
@@ -229,7 +246,7 @@ function keepDraft() {
   return writeDrafts([entry, ...draftList().filter((x) => x.data !== data)].slice(0, DRAFT_LIMIT));
 }
 
-// Carries on with a draft. It knows the saved design it came from, so saving updates that one.
+// Carries on with a draft. It knows the saved design it came from, so saving can update that one.
 export function openDraft(id) {
   const item = draftList().find((x) => x.id === id);
   if (!item) return false;
@@ -239,13 +256,25 @@ export function openDraft(id) {
   return kept;
 }
 
-export function saveDraft(id) {
+// The saved design that saving a draft would change, or null when it makes a new one.
+export function draftTarget(id) {
+  const item = draftList().find((x) => x.id === id);
+  return (item?.savedId && savedList().find((x) => x.id === item.savedId)) || null;
+}
+
+export function saveDraft(id, { asNew = false } = {}) {
   const drafts = draftList();
   const item = drafts.find((x) => x.id === id);
   if (!item) return null;
-  const { ok, entry } = writeEntry(decodeDesign(item.data), item.savedId);
-  if (ok) writeDrafts(drafts.filter((x) => x.id !== id));
-  return ok ? entry.name : null;
+  const { ok, entry } = writeEntry(decodeDesign(item.data), asNew ? null : item.savedId);
+  if (!ok) return null;
+  writeDrafts(drafts.filter((x) => x.id !== id));
+  // The same design may be on screen in the version this has just replaced.
+  if (store.savedId === entry.id) {
+    store.baseline = entry.data;
+    writeCurrent();
+  }
+  return entry.name;
 }
 
 export const deleteDraft = (id) => writeDrafts(draftList().filter((x) => x.id !== id));

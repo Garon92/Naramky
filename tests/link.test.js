@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PATTERNS, patternById } from '../js/core/presets.js';
-import { encodeShare, decodeShare } from '../js/core/link.js';
+import { encodeShare, decodeShare, decodeVariants, VARIANT_LIMIT } from '../js/core/link.js';
 import { encodeDesign, applyColorway, applyMotifSettings, applyWrist, setBeadSlot, extraSlotFor, sceneSpec, groupsOf } from '../js/core/design.js';
 import { ensureCells, NONE, grid } from '../js/techniques/peyote.js';
 
@@ -119,4 +119,25 @@ test('a link cannot ask for an absurdly big band', () => {
   const evil = encodeShare(patternById('srdce').make()).split('.')[0];
   const meta = Buffer.from(JSON.stringify({ p: [{ n: 100000 }] })).toString('base64url');
   assert.throws(() => decodeShare(`${evil}...${meta}`));
+});
+
+test('a share code never contains the slash that keeps variants in one link apart', () => {
+  const d = patternById('srdce').make();
+  d.name = 'Léto / zima? ~ ÿþ/ÿþ';
+  d.note = 'a/b '.repeat(40);
+  assert.ok(!encodeShare(d).includes('/'));
+  same(roundTrip(d), d);
+});
+
+test('variants from one link keep their order, and an unreadable one keeps its number', () => {
+  const p = patternById('srdce');
+  const codes = p.colorways.slice(0, 3).map((way) => {
+    const d = p.make();
+    applyColorway(d, way);
+    return encodeShare(d);
+  });
+  assert.deepEqual(decodeVariants(codes.join('/')).map((v) => v.design.colorway), p.colorways.slice(0, 3).map((w) => w.name));
+  const broken = decodeVariants([codes[0], 'neni-tu.1', codes[2]].join('/'));
+  assert.deepEqual(broken.map((v) => v.design?.colorway ?? null), [p.colorways[0].name, null, p.colorways[2].name]);
+  assert.equal(decodeVariants(Array(9).fill(codes[0]).join('/')).length, VARIANT_LIMIT);
 });

@@ -1,7 +1,8 @@
 import { store, restoreSession, DRAFT_NOTE } from './ui/store.js';
-import { decodeShare } from './core/link.js';
+import { decodeShare, decodeVariants } from './core/link.js';
 import { toast } from './ui/util.js';
 import { renderGallery, renderMine } from './ui/gallery.js';
+import { renderCompare } from './ui/compare.js';
 import { Designer } from './ui/designer.js';
 import { initTheme } from './ui/theme.js';
 
@@ -40,6 +41,18 @@ function route() {
       console.warn(err);
       toast('Tenhle odkaz na návrh nejde přečíst.');
     }
+    history.replaceState(null, '', '#/');
+  }
+  if (hash.startsWith('#/v/')) {
+    const variants = decodeVariants(hash.slice(4));
+    if (variants.some((v) => v.design)) {
+      leaveDesigner();
+      setActive(null);
+      renderCompare(app, variants, { openDesign });
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    toast('Tenhle odkaz na návrhy nejde přečíst.');
     history.replaceState(null, '', '#/');
   }
   const path = (location.hash || '#/').replace(/^#/, '');

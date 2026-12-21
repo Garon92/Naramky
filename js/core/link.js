@@ -6,6 +6,8 @@ import { czName } from './catalog.js';
 import { patternById } from './presets.js';
 import { generate, NONE } from '../techniques/peyote.js';
 
+export const VARIANT_LIMIT = 4; // more would not fit on a screen together
+
 const toToken = (code) => code.replace(/^DB/, '').replace('-', '_');
 const toCode = (token) => (/^\d/.test(token) ? `DB${token}` : token.replace('_', '-'));
 
@@ -195,4 +197,16 @@ export function decodeShare(text) {
     });
   }
   return d;
+}
+
+// Several designs from one link. One that can't be read stays in its place as null, so the
+// others keep their numbers.
+export function decodeVariants(text) {
+  return text.split('/').slice(0, VARIANT_LIMIT).map((code) => {
+    try {
+      return { code, design: decodeShare(code) };
+    } catch {
+      return { code, design: null };
+    }
+  });
 }

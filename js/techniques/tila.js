@@ -57,11 +57,7 @@ export function counts(part) {
   }
   return [...map.entries()].map(([k, count]) => {
     const [slot, shape] = k.split('|');
-    return {
-      slot: Number(slot), count, shape,
-      perGram: shape === 'halftila' ? 32 : 240,
-      material: shape === 'halftila' ? 'Half Tila 5 mm' : 'Rokajl 15/0',
-    };
+    return { slot: Number(slot), count, shape };
   });
 }
 

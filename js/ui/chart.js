@@ -145,6 +145,7 @@ export class ChartEditor {
   _renderToolbar() {
     const bar = this.toolbar;
     const color = this.getColor?.();
+    const title = color && colorTitle(color, beadDims(this.part).shape);
     const items = [
       ...TOOLS.map((t) => el('button', {
         class: `tool${this.tool === t.id ? ' on' : ''}`, title: `${t.label} (${t.key.toUpperCase()})`, 'aria-label': t.label, 'aria-pressed': String(this.tool === t.id),
@@ -164,7 +165,7 @@ export class ChartEditor {
         onclick: () => { this.mirrorY = !this.mirrorY; this._renderToolbar(); },
       }, icon('mirror')),
       color ? el('button', {
-        class: 'chart-color', title: colorTitle(color), 'aria-label': `Vybrat barvu pro kreslení, ${colorTitle(color)}`,
+        class: 'chart-color', title, 'aria-label': `Vybrat barvu pro kreslení, ${title}`,
         onclick: this.chooseColor,
       }, beadSwatch(color), 'Barva', icon('down')) : null,
       this.zoomBar,

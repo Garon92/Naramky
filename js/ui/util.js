@@ -1,5 +1,6 @@
 // Small DOM helpers. No framework, the app is a handful of panels.
-import { bead, czName } from '../core/catalog.js';
+import { bead, czName, isMetal } from '../core/catalog.js';
+import { orderCode } from '../core/order.js';
 
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -44,7 +45,7 @@ export function icon(name, cls = 'icon') {
 // Display colour for flat swatches. Metal looks too dark as a flat photo mean.
 export function flatColor(code) {
   const b = bead(code);
-  if (b.finish !== 'metal' && b.finish !== 'metalMatte') return `#${b.hex}`;
+  if (!isMetal(b.finish)) return `#${b.hex}`;
   const lift = 1.35;
   const n = parseInt(b.hex, 16);
   const ch = (v) => Math.min(255, Math.round(v * lift)).toString(16).padStart(2, '0');
@@ -53,12 +54,19 @@ export function flatColor(code) {
 
 export function beadSwatch(code) {
   const b = bead(code);
-  const cls = b.finish === 'metal' || b.finish === 'metalMatte' ? 'bead metal' : b.finish === 'matte' ? 'bead matte' : 'bead';
+  const cls = isMetal(b.finish) ? 'bead metal' : b.finish === 'matte' ? 'bead matte' : 'bead';
   return el('span', { class: cls, style: { '--c': flatColor(code) } });
 }
 
-export const displayCode = (code) => (code.startsWith('DB') ? code.replace(/^DB/, 'DB-') : '');
-export const colorTitle = (code) => [displayCode(code), czName(code)].filter(Boolean).join(' · ');
+// The first few colours of a design, for cards.
+export function colorDots(design) {
+  const codes = [...new Set(design.slots.map((s) => s.code))];
+  return el('span', { class: 'dots' }, codes.slice(0, 6).map((code) => el('i', { style: { background: flatColor(code) } })));
+}
+
+// The same colour has another code in every kind of bead. The catalogue itself is Delica 11/0.
+export const displayCode = (code, shape = 'delica11') => orderCode(code, shape).code;
+export const colorTitle = (code, shape) => [displayCode(code, shape), czName(code)].filter(Boolean).join(' · ');
 
 let toastTimer;
 export function toast(message, ms = 2600) {

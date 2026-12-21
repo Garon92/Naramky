@@ -328,22 +328,29 @@ export function focusSpan(d) {
   return null;
 }
 
+// How many beads of each kind and colour a design takes, and what they are used for.
 export function materials(d) {
   const lines = new Map();
   for (const part of d.parts) {
-    for (const { slot, count, shape, perGram, material, noCount } of techOf(part).counts(part)) {
-      const code = d.slots[slot]?.code ?? d.slots[0].code;
-      const key = `${material}|${code}`;
-      const prev = lines.get(key) ?? { material, code, shape, count: 0, perGram, noCount, labels: new Set() };
-      prev.count += count;
-      const lab = d.slots[slot]?.label;
-      if (lab) prev.labels.add(lab);
-      lines.set(key, prev);
+    for (const { slot, count, shape } of techOf(part).counts(part)) {
+      const { code, label } = d.slots[slot] ?? d.slots[0];
+      const key = `${SHAPES[shape].label}|${code}`; // a cord takes two shapes, but is one thing to buy
+      const line = lines.get(key) ?? { shape, code, count: 0, labels: new Set() };
+      line.count += count;
+      line.labels.add(label);
+      lines.set(key, line);
     }
   }
-  return [...lines.values()]
-    .map((l) => ({ ...l, labels: [...l.labels], grams: l.count / l.perGram }))
-    .sort((a, b) => b.count - a.count);
+  return [...lines.values()].map((l) => ({ ...l, labels: [...l.labels] })).sort((a, b) => b.count - a.count);
+}
+
+// The kinds of bead each colour slot is used on, the most used one first.
+export function shapesOfSlots(d) {
+  const counts = d.slots.map(() => new Map());
+  for (const part of d.parts) {
+    for (const { slot, count, shape } of techOf(part).counts(part)) counts[slot]?.set(shape, (counts[slot].get(shape) ?? 0) + count);
+  }
+  return counts.map((map) => [...map.entries()].sort((a, b) => b[1] - a[1]).map(([shape]) => shape));
 }
 
 // --- Sharing: everything fits in the URL fragment, which never reaches a server. ---

@@ -17,8 +17,7 @@ function countsOf(instances) {
   }
   return [...map.entries()].map(([k, count]) => {
     const [slot, shape] = k.split('|');
-    const def = SHAPES[shape];
-    return { slot: Number(slot), count, shape, perGram: def.perGram, material: def.label, noCount: def.noCount };
+    return { slot: Number(slot), count, shape };
   });
 }
 

@@ -22,6 +22,8 @@ const FINISH_CZ = {
   trans: 'průhledná', silk: 'hedvábný lesk', alabaster: 'alabastr', stone: 'přírodní kámen',
 };
 export const finishLabel = (f) => FINISH_CZ[f] ?? '';
+export const isMatte = (finish) => finish === 'matte' || finish === 'metalMatte';
+export const isMetal = (finish) => finish === 'metal' || finish === 'metalMatte';
 
 function rgbToHsl(hex) {
   const r = parseInt(hex.slice(0, 2), 16) / 255;
@@ -55,7 +57,7 @@ function luminance(hex) {
 }
 
 export function familyOf(hex, finish) {
-  if (finish === 'metal' || finish === 'metalMatte') return 'metal';
+  if (isMetal(finish)) return 'metal';
   const { h, s, l } = rgbToHsl(hex);
   if (l > 0.78 && s < 0.45) return 'white';
   if (s < 0.12 || l < 0.12) return 'gray';
@@ -136,8 +138,6 @@ function pick(code) {
 export const lightToDark = (a, b) => luminance(b.hex) - luminance(a.hex);
 
 export const PALETTE = GROUPS.flatMap((group) => group.map(([key, code, name]) => ({ key, code, name, ...pick(code) })).sort(lightToDark));
-
-export const isMatte = (finish) => finish === 'matte' || finish === 'metalMatte';
 
 const czByCode = new Map(PALETTE.map((p) => [p.code, p.name]));
 const byKey = new Map(PALETTE.map((p) => [p.key, p.code]));

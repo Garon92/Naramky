@@ -2,18 +2,14 @@
 import { PATTERNS, COLLECTIONS, patternById } from '../core/presets.js';
 import { patternKeywords, searchMatcher } from '../core/search.js';
 import { decodeDesign } from '../core/design.js';
-import { flatColor, el, icon, plural, toast, copyText } from './util.js';
+import { VARIANT_LIMIT } from '../core/link.js';
+import { colorDots, el, icon, plural, toast, copyText } from './util.js';
 import { thumbImage, forgetThumb } from './thumbs.js';
 import {
-  store, savedList, deleteSaved, deleteAllSaved, duplicateSaved, linkFromData, NO_LINK,
-  draftList, openDraft, saveDraft, deleteDraft, DRAFT_NOTE, DRAFT_LIMIT,
+  store, savedList, deleteSaved, deleteAllSaved, duplicateSaved, linkFromData, savedCode, variantsHash, NO_LINK,
+  draftList, draftTarget, openDraft, saveDraft, deleteDraft, DRAFT_NOTE, DRAFT_LIMIT,
 } from './store.js';
-
-function colorDots(design) {
-  const seen = [];
-  for (const s of design.slots) if (!seen.includes(s.code)) seen.push(s.code);
-  return el('span', { class: 'dots' }, seen.slice(0, 6).map((code) => el('i', { style: { background: flatColor(code) } })));
-}
+import { askHowToSave } from './dialogs.js';
 
 const filters = [{ id: '', label: 'Vše' }, ...COLLECTIONS];
 const countLabel = (n) => `${n} ${plural(n, 'vzor', 'vzory', 'vzorů')}`;
@@ -121,13 +117,13 @@ export function renderGallery(root, { openDesign }) {
     el('div', { class: 'gallery-info' }, summary, blank),
     empty, groups.map((group) => group.section),
     el('p', { class: 'hint gallery-credit' },
-      'Barvy korálků: ', el('a', { href: 'https://makebead.com', rel: 'noopener', target: '_blank' }, 'craft-color-codes od MakeBead'), ', CC BY 4.0. Odstíny na obrazovce jsou přibližné. Miyuki a Delica jsou značky MIYUKI Co., Ltd., tenhle web s nimi nijak nesouvisí.'),
+      'Barvy korálků: ', el('a', { href: 'https://makebead.com', rel: 'noopener', target: '_blank' }, 'craft-color-codes od MakeBead'), ', CC BY 4.0. Čísla pro ostatní druhy korálků: ', el('a', { href: 'https://www.miyuki-beads.co.jp/english/seedbeads/dbseed.html', rel: 'noopener', target: '_blank' }, 'tabulky výrobce'), '. Odstíny na obrazovce jsou přibližné. Miyuki a Delica jsou značky MIYUKI Co., Ltd., tenhle web s nimi nijak nesouvisí.'),
   ));
   draw();
 }
 
 export function renderMine(root, { openDesign }) {
-  const card = (item, keyBase, note, open, actions, cls = 'card') => {
+  const card = (item, keyBase, note, open, actions, cls = 'card', badge = null) => {
     let design;
     try {
       design = decodeDesign(item.data);
@@ -137,14 +133,52 @@ export function renderMine(root, { openDesign }) {
     return el('div', { class: cls },
       el('button', { class: 'card-open', onclick: open, 'aria-label': `Otevřít ${item.name}` },
         thumbImage(`${keyBase}:${item.id}:${item.at}`, () => decodeDesign(item.data)),
+        badge,
         el('span', { class: 'meta' }, el('span', {}, el('b', {}, item.name), el('small', {}, note)), colorDots(design))),
       el('div', { class: 'card-actions' }, actions));
   };
   const day = (item) => new Date(item.at).toLocaleDateString('cs-CZ');
+  const compare = (items) => {
+    const codes = items.map(savedCode);
+    if (codes.every(Boolean)) location.hash = variantsHash(codes);
+    else toast(NO_LINK);
+  };
   const draw = () => {
     const list = savedList();
     const drafts = draftList();
-    const saved = list.map((item) => card(item, 'mine', day(item), () => openDesign(decodeDesign(item.data), { savedId: item.id }), [
+
+    // Choosing what to compare turns the cards into choices, numbered in the order of picking.
+    let picked = null;
+    const setPicked = (items) => {
+      picked = items;
+      page.classList.toggle('picking', !!picked);
+      bar.hidden = !picked;
+      status.textContent = !picked?.length ? 'Klepni na návrhy, které chceš porovnat.'
+        : picked.length === VARIANT_LIMIT ? `Vybrané ${VARIANT_LIMIT}, víc jich najednou porovnat nejde.`
+          : `Vybráno: ${picked.length}`;
+      start.disabled = !picked || picked.length < 2;
+      list.forEach((item, i) => {
+        const at = picked ? picked.indexOf(item) : -1;
+        badges[i].textContent = at >= 0 ? String(at + 1) : '';
+        if (!saved[i]) return; // from an older version, so not on the page
+        saved[i].classList.toggle('picked', at >= 0);
+        const button = saved[i].querySelector('.card-open');
+        if (picked) button.setAttribute('aria-pressed', String(at >= 0));
+        else button.removeAttribute('aria-pressed');
+      });
+    };
+    const pick = (item) => {
+      if (picked.includes(item)) setPicked(picked.filter((x) => x !== item));
+      else if (!savedCode(item)) toast(NO_LINK);
+      else if (picked.length < VARIANT_LIMIT) setPicked([...picked, item]);
+    };
+    const badges = list.map(() => el('span', { class: 'variant-no' }));
+    const status = el('b', { role: 'status' });
+    const start = el('button', { class: 'btn primary', onclick: () => compare(picked) }, icon('compare'), 'Porovnat');
+    const bar = el('div', { class: 'pick-bar', hidden: true }, status,
+      el('button', { class: 'btn', onclick: () => setPicked(null) }, 'Zrušit'), start);
+
+    const saved = list.map((item, i) => card(item, 'mine', day(item), () => (picked ? pick(item) : openDesign(decodeDesign(item.data), { savedId: item.id })), [
       el('button', { class: 'btn small', onclick: async () => {
         const link = linkFromData(item.data);
         if (!link) toast(NO_LINK);
@@ -161,13 +195,16 @@ export function renderMine(root, { openDesign }) {
           draw();
         }
       } }, 'Smazat'),
-    ]));
+    ], 'card', badges[i]));
     const unsaved = drafts.map((item) => card(item, 'draft', `Neuloženo, ${day(item)}`, () => {
       if (openDraft(item.id)) toast(DRAFT_NOTE, 4000);
       location.hash = '#/';
     }, [
-      el('button', { class: 'btn small', onclick: () => {
-        const name = saveDraft(item.id);
+      el('button', { class: 'btn small', onclick: async () => {
+        const target = draftTarget(item.id);
+        const answer = target ? await askHowToSave(target.name) : 'new';
+        if (!answer) return;
+        const name = saveDraft(item.id, { asNew: answer === 'new' });
         toast(name ? `Uloženo do Moje návrhy: ${name}` : 'Uložení se nepovedlo.');
         draw();
       } }, icon('save'), 'Uložit'),
@@ -177,10 +214,13 @@ export function renderMine(root, { openDesign }) {
         draw();
       } }, 'Zahodit'),
     ], 'card draft'));
-    root.replaceChildren(el('div', { class: 'page' },
+    const page = el('div', { class: 'page mine' },
       el('header', { class: 'page-head' },
         el('div', {}, el('h1', {}, 'Moje návrhy'), el('p', {}, 'Návrhy se ukládají jen v tomto prohlížeči. Na jiné zařízení je přeneseš odkazem.')),
-        store.design ? el('a', { class: 'btn', href: '#/' }, 'Zpět k návrhu') : null,
+        el('div', { class: 'page-actions' },
+          list.length > 1 ? el('button', { class: 'btn', onclick: () => (list.length === 2 ? compare(list) : setPicked([])) },
+            icon('compare'), 'Porovnat varianty') : null,
+          store.design ? el('a', { class: 'btn', href: '#/' }, 'Zpět k návrhu') : null),
       ),
       list.length
         ? el('div', { class: 'grid' }, saved)
@@ -194,10 +234,13 @@ export function renderMine(root, { openDesign }) {
           draw();
         }
       } }, 'Smazat všechny uložené')) : null,
-      drafts.length ? el('h2', { class: 'group-title' }, 'Rozpracované', el('small', {}, String(drafts.length))) : null,
-      drafts.length ? el('p', { class: 'hint' }, `Tady najdeš posledních ${DRAFT_LIMIT} rozpracovaných návrhů. Starší se automaticky odstraní.`) : null,
-      drafts.length ? el('div', { class: 'grid' }, unsaved) : null,
-    ));
+      drafts.length ? el('section', { class: 'drafts' },
+        el('h2', { class: 'group-title' }, 'Rozpracované', el('small', {}, String(drafts.length))),
+        el('p', { class: 'hint' }, `Tady najdeš posledních ${DRAFT_LIMIT} rozpracovaných návrhů. Starší se automaticky odstraní.`),
+        el('div', { class: 'grid' }, unsaved)) : null,
+      bar,
+    );
+    root.replaceChildren(page);
   };
   draw();
 }

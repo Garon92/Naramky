@@ -27,6 +27,21 @@
 .gallery .empty { margin-top: 20px; }
 .gallery-credit { margin-top: 36px; }
 
+/* Choosing designs to compare, and the page with them next to each other */
+.page-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.variant-no { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 15px; line-height: 1; }
+.variant-no:empty, .pick-bar[hidden] { display: none; }
+.card-open .variant-no { position: absolute; top: 10px; left: 10px; box-shadow: 0 0 0 2px var(--card); }
+.picking .card-actions, .picking .drafts, .picking .mine-clear, .picking .page-actions { display: none; }
+.card.picked { border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent-text); }
+.pick-bar { position: sticky; bottom: 14px; z-index: 5; display: flex; align-items: center; gap: 10px; margin-top: 18px; padding: 10px 10px 10px 16px; background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 8px 26px rgb(0 0 0 / .22); }
+.pick-bar b { margin-right: auto; font-weight: 600; font-size: 15px; line-height: 1.3; }
+.variants { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 500px), 1fr)); gap: 16px; }
+.variant { margin: 0; }
+.variant .meta { width: 100%; justify-content: flex-start; gap: 11px; padding: 11px 13px; }
+.variant .meta b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.variant .icon { color: var(--muted); }
+
 @media (max-width: 760px) {
   .gallery .page-head { margin-bottom: 10px; }
   .gallery-search, .gallery-info { width: 100%; }
@@ -38,6 +53,11 @@
   .gallery-blank { width: 100%; }
   .gallery-blank .btn { flex: 1; padding: 6px; min-height: 42px; gap: 4px; }
   .gallery .group-title { margin-top: 20px; }
+  .variants { gap: 10px; }
+  .variant .meta { padding: 8px 11px; }
+  .pick-bar { flex-wrap: wrap; justify-content: flex-end; padding: 10px; }
+  .pick-bar b { width: 100%; }
+  .pick-bar .btn { flex: 1; }
 }
 @media (max-width: 350px) {
   .gallery-blank .icon { display: none; }

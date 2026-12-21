@@ -1,30 +1,23 @@
 // Everything a maker needs on paper: materials, chart and the thread order row by row.
-import { TECHNIQUES, materials, bandLengthMm, FINDINGS_MM } from '../core/design.js';
-import { threadPasses, runLength, beadDims, bandSize, grid, DEFAULT_SIZE } from '../techniques/peyote.js';
+import { TECHNIQUES, bandLengthMm, FINDINGS_MM } from '../core/design.js';
+import { shoppingList } from '../core/shopping.js';
+import { threadPasses, runLength, beadDims, bandSize, grid } from '../techniques/peyote.js';
 import { strandBeads } from '../techniques/strand.js';
 import { SHAPES } from '../core/shapes.js';
-import { czName, bead } from '../core/catalog.js';
-import { el, icon, beadSwatch, displayCode, czNumber, flatColor, plural } from './util.js';
+import { el, icon, beadSwatch, czNumber, flatColor, plural } from './util.js';
 import { drawChart } from './chart.js';
+import { materialSection } from './shopping.js';
 
 const METAL_LABEL = { steel: 'chirurgická ocel', rose: 'růžové zlato', gold: 'zlatá', dark: 'tmavá', none: 'bez spony' };
 
-function materialTable(design) {
-  const lines = materials(design);
-  const rows = lines.map((l) => el('tr', {},
-    el('td', {}, el('div', { class: 'mat-name' }, beadSwatch(l.code), el('div', {},
-      el('span', { class: 'code' }, displayCode(l.code) || czName(l.code)),
-      el('small', {}, `${displayCode(l.code) ? `${czName(l.code)} · ` : ''}${l.material}`),
-    ))),
-    el('td', { class: 'hint' }, l.labels.join(', ')),
-    el('td', { class: 'num' }, l.noCount ? 'podle délky' : czNumber(l.count, 0)),
-    el('td', { class: 'num' }, l.noCount ? '' : `${czNumber(Math.max(l.grams, 0.1), 1)} g`),
-  ));
-  const total = lines.reduce((sum, l) => sum + (l.noCount ? 0 : l.count), 0);
-  return el('table', { class: 'mat-table' },
-    el('thead', {}, el('tr', {}, el('th', {}, 'Korálek'), el('th', {}, 'Kde'), el('th', { class: 'num' }, 'Kusů'), el('th', { class: 'num' }, 'Váha'))),
-    el('tbody', {}, rows, el('tr', {}, el('td', { colspan: 2 }, el('b', {}, 'Celkem')), el('td', { class: 'num' }, el('b', {}, czNumber(total, 0))), el('td', { class: 'num' }, ''))),
-  );
+// Codes and colours need a word of caution, and small Delica a way out when a colour is missing.
+function codeNote(design) {
+  const list = shoppingList(design);
+  if (!list.some((l) => l.order.code)) return null;
+  const small = design.parts.length === 1 && list.find((l) => l.order.note && SHAPES[l.shape].kind === 'delica');
+  return el('div', { class: 'note-card' },
+    'Kódy patří korálkům Miyuki a každý druh má vlastní číslování. Odstín na obrazovce je přibližný, před nákupem si ho ověř na vzorníku.',
+    small ? ` ${small.label} se vyrábí jen v části barev. Ve velikosti 11/0 jsou všechny, přepneš ji v záložce Rozložení.` : null);
 }
 
 function peyoteGuide(design, part, draws) {
@@ -79,9 +72,6 @@ export function renderGuide(container, design, { onPrint } = {}) {
     if (part.tech === 'strand') return strandGuide(design, part);
     return stepsGuide(part);
   });
-  const hasDelica15 = design.parts.some((p) => p.tech === 'peyote' && (p.params.size ?? DEFAULT_SIZE) === 15);
-  const hasEstimate = design.parts.some((p) => p.tech !== 'peyote');
-  const usesCodes = design.slots.some((s) => !bead(s.code).extra);
   container.replaceChildren(
     el('div', { class: 'guide' },
       el('div', { class: 'guide-head' },
@@ -90,14 +80,8 @@ export function renderGuide(container, design, { onPrint } = {}) {
       ),
       design.note ? el('p', {}, el('b', {}, 'Poznámka: '), design.note) : null,
       el('p', {}, `Zápěstí ${czNumber(design.wrist)} cm. Korálková část asi ${czNumber(bandLengthMm(design.wrist) / 10)} cm, zbytek (${czNumber(FINDINGS_MM / 10)} cm) tvoří spona a kroužky. Komponenty: ${METAL_LABEL[design.metal] ?? design.metal}.`),
-      el('h3', {}, 'Materiál'),
-      materialTable(design),
-      usesCodes ? el('div', { class: 'note-card' },
-        hasDelica15
-          ? 'Kódy jsou z katalogu Miyuki Delica 11/0 (DB). U velikosti 15/0 (DBS) mají korálky stejné číslo, ale ne každá barva se v ní vyrábí, takže dostupnost před nákupem ověř. Odstín na obrazovce je přibližný.'
-          : 'Kódy jsou z katalogu Miyuki Delica. Odstín na obrazovce je přibližný, před nákupem si ho ověř na vzorníku.',
-        hasEstimate ? ' Rokajly a destičky mají vlastní číslování, tady je u nich kód jen přibližný odstín.' : null,
-      ) : null,
+      materialSection(design),
+      codeNote(design),
       parts,
     ),
   );

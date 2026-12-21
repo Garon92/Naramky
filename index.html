@@ -27,50 +27,38 @@
       if (theme === 'dark') document.querySelector('meta[name=theme-color]').content = '#19171c';
     })();
   </script>
+  <meta name="version" content="dev">
   <script>
-    // GitHub Pages lets a browser keep each file for ten minutes, so after a new version it can
-    // run old files, or a mix that does not even start. All files of one version carry the same
-    // date, which tells what is out of date. This fetches those files anew and reloads, once per
-    // version. Unsaved work survives, the app writes it down when the page goes away.
+    // Files of a published version have their own addresses (tools/build.mjs), so two versions
+    // never mix. The page itself can still be old: the browser may keep it for ten minutes, and
+    // a tab may stay open for days. So ask which version is out, and load it. Unsaved work
+    // survives, the app writes it down when the page goes away.
     (function () {
-      if (!/\.github\.io$/.test(location.hostname)) return;
-      var root = location.origin + location.pathname;
-      var running = null;
-      var checked = 0;
-      function date(url, cache) {
-        return fetch(url, { cache: cache }).then(function (r) { return r.headers.get('last-modified'); });
+      var running = document.querySelector('meta[name=version]').content;
+      if (running === 'dev') return;
+      var asked = 0;
+      // One try per version in ten minutes, so a page that stays old never reloads in circles.
+      function reloadFor(latest) {
+        var last = (sessionStorage.getItem('naramky:updated') || '').split(' ');
+        if (last[0] === latest && Date.now() - last[1] < 600000) return;
+        sessionStorage.setItem('naramky:updated', latest + ' ' + Date.now());
+        location.reload();
       }
-      function files() {
-        return performance.getEntriesByType('resource')
-          .map(function (e) { return e.name; })
-          .filter(function (name) { return name.indexOf(root) === 0; });
-      }
-      function refresh(latest) {
-        try {
-          if (sessionStorage.getItem('naramky:updated') === latest) return;
-          sessionStorage.setItem('naramky:updated', latest);
-        } catch (e) { return; }
-        Promise.all(files().concat(root).map(function (url) {
-          return fetch(url, { cache: 'reload' }).catch(function () {});
-        })).then(function () { location.reload(); });
-      }
-      addEventListener('load', function () {
-        date(root, 'no-store').then(function (latest) {
-          running = latest;
-          return Promise.all(files().map(function (url) { return date(url, 'force-cache'); })).then(function (dates) {
-            if (latest && dates.some(function (d) { return d && d !== latest; })) refresh(latest);
-          });
+      function ask() {
+        asked = Date.now();
+        fetch(location.pathname, { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (page) {
+          var latest = (/<meta name="version" content="([^"]+)"/.exec(page) || [])[1];
+          if (latest && latest !== running && !document.querySelector('dialog[open], .side.drawing')) reloadFor(latest);
         }).catch(function () {});
-      });
-      // A tab left open keeps old code in memory, so look again whenever it comes back.
+      }
+      addEventListener('load', ask);
       document.addEventListener('visibilitychange', function () {
-        if (document.hidden || !running || Date.now() - checked < 60000) return;
-        if (document.querySelector('dialog[open], .side.drawing')) return;
-        checked = Date.now();
-        date(root, 'no-store').then(function (latest) {
-          if (latest && latest !== running) refresh(latest);
-        }).catch(function () {});
+        if (!document.hidden && Date.now() - asked > 60000) ask();
       });
+      // Files of a replaced version are gone, and an old page may still want one of them.
+      addEventListener('error', function (e) {
+        if (/^(SCRIPT|LINK)$/.test(e.target.tagName)) ask();
+      }, true);
     })();
   </script>
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
@@ -143,6 +131,7 @@
     <symbol id="i-left" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m15 5-7 7 7 7"/></symbol>
     <symbol id="i-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1ZM16 9V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+    <symbol id="i-compare" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm10 0h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/></symbol>
     <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="currentColor" d="M12 3.500a8.500 8.500 0 0 1 0 17Z"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M20 14.5A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500Z"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.500v2.500m0 14v2.500M2.500 12H5m14 0h2.500M5.300 5.300 7 7m10 10 1.700 1.700M5.300 18.700 7 17M17 7l1.700-1.700"/></symbol>
