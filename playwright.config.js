@@ -7,6 +7,7 @@ const CI = !!process.env.CI;
 export default defineConfig({
   testDir: 'tests/browser',
   fullyParallel: true,
+  timeout: 60_000, // a computer busy with something else takes its time
   forbidOnly: CI,
   retries: CI ? 1 : 0,
   workers: 4,

@@ -3,7 +3,7 @@ import { test as base, expect } from '@playwright/test';
 
 export { expect };
 
-async function prepare(page, { webgl, problems }) {
+async function ready(page, { webgl, problems }, use) {
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
@@ -20,6 +20,9 @@ async function prepare(page, { webgl, problems }) {
       return type.startsWith('webgl') ? null : getContext.call(this, type, ...rest);
     };
   }, webgl);
+  await use(page);
+  // The page may still be asking for something when a test ends.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 }
 
 export const test = base.extend({
@@ -31,16 +34,11 @@ export const test = base.extend({
     await use(problems);
     expect(problems, 'errors in the console').toEqual([]);
   },
-  page: async ({ page, webgl, problems }, use) => {
-    await prepare(page, { webgl, problems });
-    await use(page);
-  },
+  page: ({ page, webgl, problems }, use) => ready(page, { webgl, problems }, use),
   // Someone else's browser, with nothing saved in it.
   visitor: async ({ browser, webgl, problems }, use) => {
     const context = await browser.newContext();
-    const page = await context.newPage();
-    await prepare(page, { webgl, problems });
-    await use(page);
+    await ready(await context.newPage(), { webgl, problems }, use);
     await context.close();
   },
 });
