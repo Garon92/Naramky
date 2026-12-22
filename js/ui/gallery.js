@@ -13,6 +13,9 @@ import { askHowToSave } from './dialogs.js';
 
 const filters = [{ id: '', label: 'Vše' }, ...COLLECTIONS];
 const countLabel = (n) => `${n} ${plural(n, 'vzor', 'vzory', 'vzorů')}`;
+// The author's other projects. Not in the editor, a tap there would leave a design half done.
+const moreFromAuthor = () => el('p', { class: 'hint more-from-author' },
+  'Od stejného autora: ', el('a', { href: 'https://garon.cz/' }, 'další weby a hry na garon.cz'));
 let collection = '';
 let query = '';
 
@@ -118,6 +121,7 @@ export function renderGallery(root, { openDesign }) {
     empty, groups.map((group) => group.section),
     el('p', { class: 'hint gallery-credit' },
       'Barvy korálků: ', el('a', { href: 'https://makebead.com', rel: 'noopener', target: '_blank' }, 'craft-color-codes od MakeBead'), ', CC BY 4.0. Čísla pro ostatní druhy korálků: ', el('a', { href: 'https://www.miyuki-beads.co.jp/english/seedbeads/dbseed.html', rel: 'noopener', target: '_blank' }, 'tabulky výrobce'), '. Odstíny na obrazovce jsou přibližné. Miyuki a Delica jsou značky MIYUKI Co., Ltd., tenhle web s nimi nijak nesouvisí.'),
+    moreFromAuthor(),
   ));
   draw();
 }
@@ -238,6 +242,7 @@ export function renderMine(root, { openDesign }) {
         el('h2', { class: 'group-title' }, 'Rozpracované', el('small', {}, String(drafts.length))),
         el('p', { class: 'hint' }, `Tady najdeš posledních ${DRAFT_LIMIT} rozpracovaných návrhů. Starší se automaticky odstraní.`),
         el('div', { class: 'grid' }, unsaved)) : null,
+      moreFromAuthor(),
       bar,
     );
     root.replaceChildren(page);

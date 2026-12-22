@@ -26,13 +26,16 @@
 .gallery .dots i { border-radius: 50%; }
 .gallery .empty { margin-top: 20px; }
 .gallery-credit { margin-top: 36px; }
+.more-from-author { margin-top: 10px; }
+.more-from-author a { display: inline-block; padding: 4px 0; }
+.mine .more-from-author { margin-top: 36px; }
 
 /* Choosing designs to compare, and the page with them next to each other */
 .page-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .variant-no { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 15px; line-height: 1; }
 .variant-no:empty, .pick-bar[hidden] { display: none; }
 .card-open .variant-no { position: absolute; top: 10px; left: 10px; box-shadow: 0 0 0 2px var(--card); }
-.picking .card-actions, .picking .drafts, .picking .mine-clear, .picking .page-actions { display: none; }
+.picking .card-actions, .picking .drafts, .picking .mine-clear, .picking .page-actions, .picking .more-from-author { display: none; }
 .card.picked { border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent-text); }
 .pick-bar { position: sticky; bottom: 14px; z-index: 5; display: flex; align-items: center; gap: 10px; margin-top: 18px; padding: 10px 10px 10px 16px; background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 8px 26px rgb(0 0 0 / .22); }
 .pick-bar b { margin-right: auto; font-weight: 600; font-size: 15px; line-height: 1.3; }
